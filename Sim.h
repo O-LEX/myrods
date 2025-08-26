@@ -1,6 +1,5 @@
 #pragma once
-#include <Eigen/Dense>
-#include <Eigen/Geometry>
+#include "structs.h"
 #include <functional>
 #include <vector>
 
@@ -8,43 +7,6 @@
 #define COSSERAT_THREAD_BATCH_STATIC (128)
 
 using namespace std;
-
-struct Seg {
-	Eigen::Quaterniond q;
-	Eigen::Vector2i i;
-	float kss;		// Stretch stiffness. Negative if pinned.
-	float l;
-};
-
-struct Vert {
-	Eigen::Vector3d pos;
-	float invMass;
-};
-
-struct RestAngle {
-	Eigen::Quaterniond qRest;	// qRest = q0^-1 * q1
-	Eigen::Vector2i i;		// Segment ids
-	float kbt;		// Bending stiffness
-};
-
-struct MetaData {
-	/// Simulation parameters
-	float h = 1 / 120.f;	// Current time step size
-	Eigen::Vector3d gravity;			// Gravity
-	float damping = 1e-7;	// Damping
-	float drag = 0.1;		// Drag
-
-	float mu = 0.2;			// Friction
-	float radius = 0.01f;	// Rod radius
-
-	int useProportionalDamping = 1;	// If enabled, segments of all stiffnesses will have the same effective damping
-	int numItr = 4;			// Number of iterations per step
-	float lastH;			// Last time step size
-	float time = 0;			// Current time
-
-	float segStrainThreshold = INFINITY;	// Strain threshold for segment destruction
-	float angleStrainThreshold = INFINITY;	// Strain threshold for angle destruction
-};
 
 class Sim {
 public:
@@ -87,7 +49,7 @@ public:
 	float renderByDensity = 0.f;	// A blend of whether to render the rods scaled by vertex mass
 
 	// Set this to a function that returns the external force on a vertex
-	// Arguemnts are the simulation, the vertex and the simulation time
+	// Arguments are the simulation, the vertex and the simulation time
 	std::function<Eigen::Vector3d(Sim*, Vert&, float)> externalForce = nullptr;
 
 private:
@@ -100,7 +62,6 @@ private:
 	void endIterate();
 
 	void iterateVertVBD();
-
 	void iterateSegLambda();
 
 public:
@@ -123,23 +84,12 @@ public:
 	// Pin segment in place
 	void pinSegment(int i);
 
-	// Deform or destory any segment/angles that doesnt pass a predicate.
-	// The function should return true if the segment/angle should be kept.
-	// Changes to rest shape can be done directly in the function through reference.
-	// The predicate provides the simulation, the segment/angle and the strain.
-	// Pass a nullptr to skip either segments or angles checks.
-	// void deformDestroy(
-	// 	std::function<bool(Sim*, Seg&, Eigen::Vector3d)> segPredicate,
-	// 	std::function<bool(Sim*, RestAngle&, Eigen::Vector4d)> anglePredicate);
-
-	// // Removes any segments or angles that exceed a strain threshold
-	// void destroyByStrainMagnitude(float segStrainThreshold = INFINITY, float angleStrainThreshold = INFINITY);
-
-	// // Sets a wind field defined on position and time
-	// void setWindFieldExternalForce(std::function<Eigen::Vector3d(Eigen::Vector3d, float)> windField, float dragCoeff = 1e-1f);
-
 	// Uses a single time step to advance the simulation
 	void step(float dt);
 	// Advances the simulation until the given time using multiple time steps
 	float advance(float dt);
 };
+
+// Example generation functions
+Sim* generateCantileverExample();
+Sim* generateVBDFailureExample();

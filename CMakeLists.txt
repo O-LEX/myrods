@@ -12,11 +12,7 @@ find_package(Eigen3 REQUIRED)
 # Add executable
 add_executable(myrods
     main.cpp
-    init.cpp
-    iterate.cpp
-    step.cpp
-    lambda.cpp
-    vbd.cpp
+    Sim.cpp
 )
 
 # Link libraries

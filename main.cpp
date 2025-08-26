@@ -1,48 +1,47 @@
+#include "Sim.h"
 #include <iostream>
-#include <Eigen/Dense>
-#include <Eigen/Geometry>
 
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
+using namespace std;
 
-void printQuaternion(const Eigen::Quaterniond& q, const char* format = "%.4f") {
-    std::cout << "{" << q.x() << ", " << q.y() << ", " << q.z() << ", " << q.w() << "}";
-    
-    // Convert to Euler angles for display
-    Eigen::Vector3d euler = q.toRotationMatrix().eulerAngles(0, 1, 2);
-    euler = euler * 180.0 / M_PI;  // Convert to degrees
-    std::cout << ", euler: {" << euler.x() << ", " << euler.y() << ", " << euler.z() << "} deg" << std::endl;
+// Forward declaration of the cantilever example function
+Sim* generateCantileverExample();
+
+Sim* sim = nullptr;
+
+void initScene() {
+	// Create the cantilever example simulation
+	sim = generateCantileverExample();
+	
+	if (!sim) {
+		cout << "Failed to create simulation!" << endl;
+		exit(-1);
+	}
+	
+	// Initialize the simulation
+	sim->init();
+	
+	cout << "Cantilever simulation initialized successfully!" << endl;
+	cout << "Number of vertices: " << sim->verts.size() << endl;
+	cout << "Number of segments: " << sim->segs.size() << endl;
+	cout << "Number of rest angles: " << sim->restAngles.size() << endl;
 }
 
-int main() {
-    std::cout << "Testing Eigen Quaternion implementation..." << std::endl;
-    
-    // Test basic construction
-    Eigen::Quaterniond r1 = Eigen::Quaterniond::Identity();
-    std::cout << "Identity quaternion: ";
-    printQuaternion(r1);
-    
-    // Test angle-axis construction
-    Eigen::Vector3d axis(0, 0, 1);  // Z-axis
-    Eigen::Quaterniond r2(Eigen::AngleAxisd(90.0 * M_PI / 180.0, axis));
-    std::cout << "90 degree rotation around Z: ";
-    printQuaternion(r2);
-    
-    // Test vector rotation
-    Eigen::Vector3d vec(1, 0, 0);  // X-axis vector
-    Eigen::Vector3d rotated = r2 * vec;
-    std::cout << "Rotated vector: (" << rotated.x() << ", " << rotated.y() << ", " << rotated.z() << ")" << std::endl;
-    
-    // Test euler angles
-    Eigen::Matrix3d rotMatrix;
-    rotMatrix = Eigen::AngleAxisd(30 * M_PI / 180.0, Eigen::Vector3d::UnitX()) *
-                Eigen::AngleAxisd(45 * M_PI / 180.0, Eigen::Vector3d::UnitY()) *
-                Eigen::AngleAxisd(60 * M_PI / 180.0, Eigen::Vector3d::UnitZ());
-    Eigen::Quaterniond r3(rotMatrix);
-    std::cout << "Euler angles (30, 45, 60) deg: ";
-    printQuaternion(r3);
-    
-    std::cout << "All tests completed!" << std::endl;
-    return 0;
+int main(int argc, char** argv) {
+	cout << "Starting cantilever example..." << endl;
+	
+	initScene();
+	
+	// Run a few simulation steps as a test
+	cout << "Running simulation steps..." << endl;
+	for (int i = 0; i < 10; i++) {
+		sim->step(0.01f);  // 10ms time step
+		cout << "Step " << (i+1) << " completed" << endl;
+	}
+	
+	cout << "Simulation completed successfully!" << endl;
+	
+	// Clean up
+	delete sim;
+	
+	return 0;
 }
