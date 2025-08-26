@@ -1,37 +1,36 @@
 #pragma once
-#include <glm/glm.hpp>
+#include <Eigen/Dense>
+#include <Eigen/Geometry>
 #include <functional>
 #include <vector>
-#include "Rotor.h"
 
 #define COSSERAT_THREAD_BATCH (90)
 #define COSSERAT_THREAD_BATCH_STATIC (128)
 
-using namespace glm;
 using namespace std;
 
 struct Seg {
-	Rotor q;
-	ivec2 i;
+	Eigen::Quaterniond q;
+	Eigen::Vector2i i;
 	float kss;		// Stretch stiffness. Negative if pinned.
 	float l;
 };
 
 struct Vert {
-	vec3 pos;
+	Eigen::Vector3d pos;
 	float invMass;
 };
 
 struct RestAngle {
-	Rotor qRest;	// qRest = q0^-1 * q1
-	ivec2 i;		// Segment ids
+	Eigen::Quaterniond qRest;	// qRest = q0^-1 * q1
+	Eigen::Vector2i i;		// Segment ids
 	float kbt;		// Bending stiffness
 };
 
 struct MetaData {
 	/// Simulation parameters
 	float h = 1 / 120.f;	// Current time step size
-	vec3 gravity;			// Gravity
+	Eigen::Vector3d gravity;			// Gravity
 	float damping = 1e-7;	// Damping
 	float drag = 0.1;		// Drag
 
@@ -55,8 +54,8 @@ public:
 	vector<Vert> verts;
 	vector<RestAngle> restAngles;
 
-	vector<vec3> lastVels;
-	vector<vec3> vels;
+	vector<Eigen::Vector3d> lastVels;
+	vector<Eigen::Vector3d> vels;
 
 	// Index tables
 
@@ -89,11 +88,11 @@ public:
 
 	// Set this to a function that returns the external force on a vertex
 	// Arguemnts are the simulation, the vertex and the simulation time
-	std::function<vec3(Sim*, Vert&, float)> externalForce = nullptr;
+	std::function<Eigen::Vector3d(Sim*, Vert&, float)> externalForce = nullptr;
 
 private:
 
-	vector<vec3> dxs;				// Displacements for VBD
+	vector<Eigen::Vector3d> dxs;				// Displacements for VBD
 	vector<int> vertexLastSegment;	// Last segment connected to a vertex. Only used for initialization
 
 	void startIterate();
@@ -113,11 +112,11 @@ public:
 	void init();
 
 	// Add a vertex to the simulation
-	void addVertex(vec3 pos);
+	void addVertex(Eigen::Vector3d pos);
 	// Add a segment linking two vertices
-	void addSegment(ivec2 i, float kss = 1e2f, float density = 1.f);
+	void addSegment(Eigen::Vector2i i, float kss = 1e2f, float density = 1.f);
 	// Add a rest angle between two segments for bending/twisting
-	void addRestAngle(ivec2 i, float kbt = 1.f);
+	void addRestAngle(Eigen::Vector2i i, float kbt = 1.f);
 
 	// Pin a vertex in place
 	void pinVertex(int i);
@@ -130,14 +129,14 @@ public:
 	// The predicate provides the simulation, the segment/angle and the strain.
 	// Pass a nullptr to skip either segments or angles checks.
 	// void deformDestroy(
-	// 	std::function<bool(Sim*, Seg&, vec3)> segPredicate,
-	// 	std::function<bool(Sim*, RestAngle&, vec4)> anglePredicate);
+	// 	std::function<bool(Sim*, Seg&, Eigen::Vector3d)> segPredicate,
+	// 	std::function<bool(Sim*, RestAngle&, Eigen::Vector4d)> anglePredicate);
 
 	// // Removes any segments or angles that exceed a strain threshold
 	// void destroyByStrainMagnitude(float segStrainThreshold = INFINITY, float angleStrainThreshold = INFINITY);
 
 	// // Sets a wind field defined on position and time
-	// void setWindFieldExternalForce(std::function<vec3(vec3, float)> windField, float dragCoeff = 1e-1f);
+	// void setWindFieldExternalForce(std::function<Eigen::Vector3d(Eigen::Vector3d, float)> windField, float dragCoeff = 1e-1f);
 
 	// Uses a single time step to advance the simulation
 	void step(float dt);

@@ -1,4 +1,6 @@
 #include "Cosserat.h"
+#include <algorithm>
+#include <cmath>
 
 void Sim::step(float h) {
 	float temp = maxH;
@@ -10,7 +12,7 @@ void Sim::step(float h) {
 float Sim::advance(float h) {
 	if (h <= 0) return 0;
 
-	int steps = glm::max(1, (int)ceil(h / maxH));
+	int steps = std::max(1, (int)std::ceil(h / maxH));
 	meta.lastH = meta.h;
 	meta.h = h / steps;
 

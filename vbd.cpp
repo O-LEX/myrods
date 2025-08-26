@@ -1,5 +1,4 @@
 #include "Cosserat.h"
-#include <Eigen/Eigen>
 
 void Sim::iterateVertVBD() {
 	const float h = meta.h;
@@ -15,8 +14,8 @@ void Sim::iterateVertVBD() {
 			// Hessian H but we only track the diagonal
 			float H = 1 / (v0.invMass * h * h);
 			// vel has been overwritten to contain y - pos
-			vec3 dx = dxs[tid];
-			vec3 f = (1 / (h * h * v0.invMass)) * (vels[tid] - dx);
+			Eigen::Vector3d dx = dxs[tid];
+			Eigen::Vector3d f = (1 / (h * h * v0.invMass)) * (vels[tid] - dx);
 
 			// Cosserat stretching energy
 			const int start = vertSegIndices[tid];
@@ -25,13 +24,13 @@ void Sim::iterateVertVBD() {
 				int segId = vertSegIds[s];
 				auto seg = segs[segId];
 
-				int oid = (seg.i.x == tid) ? seg.i.y : seg.i.x;
+				int oid = (seg.i(0) == tid) ? seg.i(1) : seg.i(0);
 				auto p1 = verts[oid].pos;
 				auto p1dx = dxs[oid];
 
 				float invl = 1 / seg.l;
-				float order = (seg.i.x == tid) ? 1 : -1;
-				vec3 c = ((p1 - v0.pos) + (p1dx - dx)) * (order * invl) - seg.q * vec3(1, 0, 0);
+				float order = (seg.i(0) == tid) ? 1 : -1;
+				Eigen::Vector3d c = ((p1 - v0.pos) + (p1dx - dx)) * (order * invl) - seg.q * Eigen::Vector3d(1, 0, 0);
 
 				float k = abs(seg.kss) * invl;
 				float d = k * invl;
@@ -41,7 +40,7 @@ void Sim::iterateVertVBD() {
 			}
 
 			// Local solve
-			vec3 delta = f * (1 / H);
+			Eigen::Vector3d delta = f * (1 / H);
 			dx += delta;
 
 			dxs[tid] = dx;

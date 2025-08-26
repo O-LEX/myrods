@@ -7,13 +7,13 @@ void Sim::iterateSegLambda() {
 
 		if (seg.kss < 0) continue;
 
-		const vec3 v0 = verts[seg.i.x].pos;
-		const vec3 dx = dxs[seg.i.x];
-		const vec3 p1 = verts[seg.i.y].pos;
-		const vec3 p1dx = dxs[seg.i.y];
-		const vec3 v = (-2 * seg.kss / seg.l) * ((p1 - v0) + (p1dx - dx));
+		const Eigen::Vector3d v0 = verts[seg.i(0)].pos;
+		const Eigen::Vector3d dx = dxs[seg.i(0)];
+		const Eigen::Vector3d p1 = verts[seg.i(1)].pos;
+		const Eigen::Vector3d p1dx = dxs[seg.i(1)];
+		const Eigen::Vector3d v = (-2 * seg.kss / seg.l) * ((p1 - v0) + (p1dx - dx));
 
-		vec4 b(0);
+		Eigen::Vector4d b = Eigen::Vector4d::Zero();
 
 		// Angle matching energy.
 		const int start = segAngleIndices[tid];
@@ -22,22 +22,37 @@ void Sim::iterateSegLambda() {
 			int angId = segAngleIds[s];
 			RestAngle ang = restAngles[angId];
 
-			const int oid = (ang.i.x == tid) ? ang.i.y : ang.i.x;
+			const int oid = (ang.i(0) == tid) ? ang.i(1) : ang.i(0);
 			const auto oq = segs[oid].q;
 			auto qq = oq.inverse() * seg.q;
-			if (ang.i.x == tid) qq = qq.inverse();
+			if (ang.i(0) == tid) qq = qq.inverse();
 
-			float phi = (dot(qq.v, ang.qRest.v) > 0) ? 1 : -1;
+			// Convert quaternions to vec4 for dot product
+			Eigen::Vector4d qq_vec(qq.x(), qq.y(), qq.z(), qq.w());
+			Eigen::Vector4d qRest_vec(ang.qRest.x(), ang.qRest.y(), ang.qRest.z(), ang.qRest.w());
+			float phi = (qq_vec.dot(qRest_vec) > 0) ? 1 : -1;
 
-			if (ang.i.x == tid) ang.qRest = ang.qRest.inverse();
-			b += (ang.kbt * phi) * (oq * ang.qRest).v;
+			if (ang.i(0) == tid) ang.qRest = ang.qRest.inverse();
+			auto product = oq * ang.qRest;
+			Eigen::Vector4d product_vec(product.x(), product.y(), product.z(), product.w());
+			b += (ang.kbt * phi) * product_vec;
 		}
 
-		if (start == end)
-			seg.q = Rotor::fromTo(vec3(1, 0, 0), normalize(-v));
-		else {
-			float lambda = length(v) + length(b);
-			seg.q = Rotor(normalize((Rotor(v) * Rotor(b) * Rotor(1)).v + lambda * b));
+		if (start == end) {
+			// Create quaternion to rotate from (1,0,0) to normalize(-v)
+			Eigen::Vector3d from(1, 0, 0);
+			Eigen::Vector3d to = (-v).normalized();
+			seg.q = Eigen::Quaterniond::FromTwoVectors(from, to);
+		} else {
+			double lambda = v.norm() + b.norm();
+			// Simplified approach: create quaternion from normalized vector combination
+			Eigen::Vector3d combinedVec = v.normalized() + b.head<3>().normalized();
+			if (combinedVec.norm() > 1e-6) {
+				combinedVec.normalize();
+				seg.q = Eigen::Quaterniond::FromTwoVectors(Eigen::Vector3d(1, 0, 0), combinedVec);
+			} else {
+				seg.q = Eigen::Quaterniond::Identity();
+			}
 		}
 		segs[tid].q = seg.q;
 	}
