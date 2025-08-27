@@ -1,23 +1,17 @@
-#include "Sim.h"
+ #include "Sim.h"
 #include <stdexcept>
 #include <algorithm>
 #include <cmath>
 #include <limits>
-
-// ============================================================================
-// Constructor / Destructor
-// ============================================================================
+#include <fstream>
+#include <sstream>
+#include <iomanip>
 
 Sim::Sim() {
-	meta.gravity = Eigen::Vector3d(0, -9.8, 0);
 }
 
 Sim::~Sim() {
 }
-
-// ============================================================================
-// Initialization and Setup Functions
-// ============================================================================
 
 void Sim::addVertex(Eigen::Vector3d pos) {
 	Vert v;
@@ -156,17 +150,6 @@ void Sim::init() {
 		multithreaded = true;
 }
 
-// ============================================================================
-// Time Stepping Functions
-// ============================================================================
-
-void Sim::step(float h) {
-	float temp = maxH;
-	maxH = h;
-	advance(h);
-	maxH = temp;
-}
-
 float Sim::advance(float h) {
 	if (h <= 0) return 0;
 
@@ -185,10 +168,6 @@ float Sim::advance(float h) {
 
 	return h;
 }
-
-// ============================================================================
-// Iteration Functions
-// ============================================================================
 
 void Sim::startIterate() {
 	const float h = meta.h;
@@ -243,14 +222,9 @@ void Sim::iterate() {
 	iterateSegLambda();
 }
 
-// ============================================================================
-// VBD Iteration
-// ============================================================================
-
 void Sim::iterateVertVBD() {
 	const float h = meta.h;
 	const float damping = meta.damping / h;
-	const bool proportionalDamping = meta.useProportionalDamping;
 
 #pragma omp parallel for if(multithreaded) schedule(dynamic, COSSERAT_THREAD_BATCH)
 	for (int tid = 0; tid < verts.size(); tid++) {
@@ -281,7 +255,7 @@ void Sim::iterateVertVBD() {
 
 				float k = abs(seg.kss) * invl;
 				float d = k * invl;
-				float damp = damping * (proportionalDamping ? d : invl);
+				float damp = damping * d;
 				f += order * k * c - damp * dx;
 				H += d + damp;
 			}
@@ -294,10 +268,6 @@ void Sim::iterateVertVBD() {
 		}
 	}
 }
-
-// ============================================================================
-// Lambda Iteration
-// ============================================================================
 
 void Sim::iterateSegLambda() {
 #pragma omp parallel for if(multithreaded) schedule(dynamic, COSSERAT_THREAD_BATCH)
@@ -314,7 +284,6 @@ void Sim::iterateSegLambda() {
 
 		Eigen::Vector4d b = Eigen::Vector4d::Zero();
 
-		// Angle matching energy.
 		const int start = segAngleIndices[tid];
 		const int end = segAngleIndices[tid + 1];
 		for (int s = start; s < end; s++) {
@@ -326,7 +295,6 @@ void Sim::iterateSegLambda() {
 			auto qq = oq.inverse() * seg.q;
 			if (ang.i(0) == tid) qq = qq.inverse();
 
-			// Convert quaternions to vec4 for dot product
 			Eigen::Vector4d qq_vec(qq.x(), qq.y(), qq.z(), qq.w());
 			Eigen::Vector4d qRest_vec(ang.qRest.x(), ang.qRest.y(), ang.qRest.z(), ang.qRest.w());
 			float phi = (qq_vec.dot(qRest_vec) > 0) ? 1 : -1;
@@ -338,92 +306,65 @@ void Sim::iterateSegLambda() {
 		}
 
 		if (start == end) {
-			// Create quaternion to rotate from (1,0,0) to normalize(-v)
 			Eigen::Vector3d from(1, 0, 0);
 			Eigen::Vector3d to = (-v).normalized();
 			seg.q = Eigen::Quaterniond::FromTwoVectors(from, to);
 		} else {
-			double lambda = v.norm() + b.norm();
-			// Simplified approach: create quaternion from normalized vector combination
-			Eigen::Vector3d combinedVec = v.normalized() + b.head<3>().normalized();
-			if (combinedVec.norm() > 1e-6) {
-				combinedVec.normalize();
-				seg.q = Eigen::Quaterniond::FromTwoVectors(Eigen::Vector3d(1, 0, 0), combinedVec);
-			} else {
-				seg.q = Eigen::Quaterniond::Identity();
-			}
+			float lambda = v.norm() + b.norm();
+			
+			// Rotor(v): {v.x, v.y, v.z, 0}
+			Eigen::Vector4d rotor_v(v.x(), v.y(), v.z(), 0);
+			
+			// Rotor(b): {b.x, b.y, b.z, b.w}  
+			Eigen::Vector4d rotor_b = b;
+			
+			// Rotor(1): {1, 0, 0, 0}
+			Eigen::Vector4d rotor_1(1, 0, 0, 0);
+			
+			// Manual quaternion multiplication for Rotor format {x,y,z,w}
+			auto mult = [](const Eigen::Vector4d& a, const Eigen::Vector4d& b) -> Eigen::Vector4d {
+				return Eigen::Vector4d(
+					a.w() * b.x() + b.w() * a.x() + a.y() * b.z() - a.z() * b.y(),
+					a.w() * b.y() + b.w() * a.y() + a.z() * b.x() - a.x() * b.z(),
+					a.w() * b.z() + b.w() * a.z() + a.x() * b.y() - a.y() * b.x(),
+					a.w() * b.w() - a.x() * b.x() - a.y() * b.y() - a.z() * b.z()
+				);
+			};
+			
+			auto combined = mult(mult(rotor_v, rotor_b), rotor_1);
+			Eigen::Vector4d final_v = combined + lambda * b;
+			
+			final_v.normalize();
+			seg.q = Eigen::Quaterniond(final_v.w(), final_v.x(), final_v.y(), final_v.z());
 		}
 		segs[tid].q = seg.q;
 	}
 }
 
-// ============================================================================
-// Example Generation Functions
-// ============================================================================
+void Sim::exportToVTK(const std::string& filename) const {
+	std::ofstream file(filename);
+	if (!file.is_open()) {
+		throw std::runtime_error("Failed to open file for writing: " + filename);
+	}
 
-Sim* generateCantileverExample() {
-	// Example of a simple rod
-	Sim* sim = new Sim();
+	// Write VTK header
+	file << "# vtk DataFile Version 3.0\n";
+	file << "Cosserat Rod Simulation\n";
+	file << "ASCII\n";
+	file << "DATASET POLYDATA\n";
 
-	// Create a rod
-	const int numSegs = 10;
-	const float segLen = 0.1f;
+	// Write vertices
+	file << "POINTS " << verts.size() << " float\n";
+	for (const auto& vert : verts) {
+		file << std::fixed << std::setprecision(6) 
+			 << vert.pos.x() << " " << vert.pos.y() << " " << vert.pos.z() << "\n";
+	}
 
-	// Create vertices
-	for (int i = 0; i <= numSegs; i++)
-		sim->addVertex(Eigen::Vector3d(i * segLen, 0, 0));
+	// Write lines (segments)
+	file << "LINES " << segs.size() << " " << (segs.size() * 3) << "\n";
+	for (const auto& seg : segs) {
+		file << "2 " << seg.i.x() << " " << seg.i.y() << "\n";
+	}
 
-	// Link vertices with segments
-	for (int i = 0; i < numSegs; i++)
-		sim->addSegment(Eigen::Vector2i(i, i + 1));
-
-	// Link segments with rest angles
-	for (int i = 0; i < numSegs - 1; i++)
-		sim->addRestAngle(Eigen::Vector2i(i, i + 1), 4.f);
-
-	// Pin the first vertex and segment
-	sim->pinVertex(0);
-	sim->pinSegment(0);
-
-	sim->meshHeightLen = 0.1f * segLen;
-	sim->meshRadialSegs = 16;
-	sim->meta.drag = 3.0f;
-
-	return sim;
-}
-
-Sim* generateVBDFailureExample() {
-	// Example of a failure case for VBD
-	Sim* sim = new Sim();
-
-	// Create a rod
-	const int numSegs = 10;
-	const float segLen = 1.f;
-
-	// Create vertices
-	srand(0);
-	for (int i = 0; i <= numSegs; i++)
-		sim->addVertex(Eigen::Vector3d(i * segLen, 0.5f * segLen * (i % 2), 0.1f * segLen * (i % 3)));
-
-	// Link vertices with segments
-	for (int i = 0; i < numSegs; i++)
-		sim->addSegment(Eigen::Vector2i(i, i + 1), 1e4, 0.2f);
-
-	// Link segments with rest angles
-	for (int i = 0; i < numSegs - 1; i++)
-		sim->addRestAngle(Eigen::Vector2i(i, i + 1), 1e2);
-
-	// Pin the first vertex and segment
-	sim->pinVertex(0);
-	sim->pinVertex(10);
-	sim->pinSegment(0);
-	sim->maxH = 1e-3;
-	sim->meta.damping = 1e-4f;
-	sim->verts[10].pos.x() += 2 * segLen;
-
-	sim->renderRadius = 0.3 * segLen;
-	sim->meshHeightLen = 0.1f * segLen;
-	sim->meshRadialSegs = 16;
-
-	return sim;
+	file.close();
 }

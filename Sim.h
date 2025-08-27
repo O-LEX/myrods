@@ -2,6 +2,7 @@
 #include "structs.h"
 #include <functional>
 #include <vector>
+#include <string>
 
 #define COSSERAT_THREAD_BATCH (90)
 #define COSSERAT_THREAD_BATCH_STATIC (128)
@@ -84,12 +85,9 @@ public:
 	// Pin segment in place
 	void pinSegment(int i);
 
-	// Uses a single time step to advance the simulation
-	void step(float dt);
 	// Advances the simulation until the given time using multiple time steps
 	float advance(float dt);
-};
 
-// Example generation functions
-Sim* generateCantileverExample();
-Sim* generateVBDFailureExample();
+	// Export simulation state to VTK format for ParaView visualization
+	void exportToVTK(const std::string& filename) const;
+};

@@ -23,18 +23,14 @@ struct RestAngle {
 struct MetaData {
 	/// Simulation parameters
 	float h = 1 / 120.f;	// Current time step size
-	Eigen::Vector3d gravity;			// Gravity
+	Eigen::Vector3d gravity = Eigen::Vector3d(0, -9.8, 0);			// Gravity
 	float damping = 1e-7;	// Damping
 	float drag = 0.1;		// Drag
 
 	float mu = 0.2;			// Friction
 	float radius = 0.01f;	// Rod radius
 
-	int useProportionalDamping = 1;	// If enabled, segments of all stiffnesses will have the same effective damping
 	int numItr = 4;			// Number of iterations per step
 	float lastH;			// Last time step size
 	float time = 0;			// Current time
-
-	float segStrainThreshold = INFINITY;	// Strain threshold for segment destruction
-	float angleStrainThreshold = INFINITY;	// Strain threshold for angle destruction
 };
